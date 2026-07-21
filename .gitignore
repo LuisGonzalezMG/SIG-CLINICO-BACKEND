@@ -1,0 +1,17 @@
+# Env
+.env
+.env.example
+
+# Binaries
+/bin/
+/tmp/
+*.exe
+
+# Go
+*.test
+*.out
+vendor/
+
+# IDE
+.vscode/
+.idea/

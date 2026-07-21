@@ -1,0 +1,114 @@
+package routes
+
+import (
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
+
+	"backend/internal/config"
+	"backend/internal/handlers"
+	"backend/internal/middleware"
+	"backend/internal/models"
+	"backend/internal/repositories"
+	"backend/internal/services"
+)
+
+func Setup(db *gorm.DB, cfg *config.Config) *gin.Engine {
+	router := gin.Default()
+	router.Use(middleware.CORSMiddleware())
+
+	router.GET("/health", func(c *gin.Context) {
+		c.JSON(http.StatusOK, gin.H{"status": "ok"})
+	})
+
+	rolRepo := repositories.NewRolRepository(db)
+	usuarioRepo := repositories.NewUsuarioRepository(db)
+	usuarioRolRepo := repositories.NewUsuarioRolRepository(db)
+	sesionRepo := repositories.NewSesionRepository(db)
+	areaRepo := repositories.NewAreaRepository(db)
+	categoriaKPIRepo := repositories.NewCategoriaKPIRepository(db)
+	fuenteDatosRepo := repositories.NewFuenteDatosRepository(db)
+	kpiRepo := repositories.NewKPIRepository(db)
+	kpiPermisoRolRepo := repositories.NewKPIPermisoRolRepository(db)
+
+	rolService := services.NewRolService(rolRepo)
+	usuarioService := services.NewUsuarioService(usuarioRepo, usuarioRolRepo)
+	authService := services.NewAuthService(usuarioRepo, sesionRepo, cfg.JWTSecret, cfg.JWTExpirationMinutes)
+	areaService := services.NewAreaService(areaRepo)
+	categoriaKPIService := services.NewCategoriaKPIService(categoriaKPIRepo)
+	fuenteDatosService := services.NewFuenteDatosService(fuenteDatosRepo)
+	kpiService := services.NewKPIService(kpiRepo, kpiPermisoRolRepo)
+
+	rolHandler := handlers.NewRolHandler(rolService)
+	usuarioHandler := handlers.NewUsuarioHandler(usuarioService)
+	authHandler := handlers.NewAuthHandler(authService)
+	areaHandler := handlers.NewAreaHandler(areaService)
+	categoriaKPIHandler := handlers.NewCategoriaKPIHandler(categoriaKPIService)
+	fuenteDatosHandler := handlers.NewFuenteDatosHandler(fuenteDatosService)
+	kpiHandler := handlers.NewKPIHandler(kpiService)
+
+	api := router.Group("/api/v1")
+
+	api.POST("/auth/login", authHandler.Login)
+	api.POST("/auth/login/verify-mfa", authHandler.VerifyMFA)
+
+	protected := api.Group("")
+	protected.Use(middleware.AuthMiddleware(cfg.JWTSecret))
+	{
+		protected.POST("/auth/logout", authHandler.Logout)
+
+		protected.GET("/usuarios/me", usuarioHandler.Me)
+		protected.GET("/usuarios", usuarioHandler.FindAll)
+		protected.GET("/usuarios/:id", usuarioHandler.FindByID)
+		protected.GET("/usuarios/:id/roles", usuarioHandler.ListarRoles)
+		protected.GET("/roles", rolHandler.FindAll)
+		protected.GET("/roles/:id", rolHandler.FindByID)
+
+		protected.GET("/areas", areaHandler.FindAll)
+		protected.GET("/areas/:id", areaHandler.FindByID)
+		protected.GET("/categorias-kpi", categoriaKPIHandler.FindAll)
+		protected.GET("/categorias-kpi/:id", categoriaKPIHandler.FindByID)
+		protected.GET("/fuentes-datos", fuenteDatosHandler.FindAll)
+		protected.GET("/fuentes-datos/:id", fuenteDatosHandler.FindByID)
+		protected.GET("/kpis", kpiHandler.FindAll)
+		protected.GET("/kpis/:id", kpiHandler.FindByID)
+		protected.GET("/kpis/:id/permisos", kpiHandler.ListarPermisos)
+
+		// Gestión de usuarios, roles y catálogo analítico: solo Administrador del Sistema
+		// (RBAC, doc. 5.2.1 — "gestiona ... catálogo de KPIs y configuración del sistema").
+		admin := protected.Group("")
+		admin.Use(middleware.RequireRole(usuarioRolRepo, models.RolAdministradorSistema))
+		{
+			admin.POST("/usuarios", usuarioHandler.Create)
+			admin.PUT("/usuarios/:id", usuarioHandler.Update)
+			admin.PATCH("/usuarios/:id/activo", usuarioHandler.SetActivo)
+			admin.POST("/usuarios/:id/roles", usuarioHandler.AsignarRol)
+			admin.DELETE("/usuarios/:id/roles/:idRol", usuarioHandler.RevocarRol)
+
+			admin.POST("/roles", rolHandler.Create)
+			admin.PUT("/roles/:id", rolHandler.Update)
+			admin.DELETE("/roles/:id", rolHandler.Delete)
+
+			admin.POST("/areas", areaHandler.Create)
+			admin.PUT("/areas/:id", areaHandler.Update)
+			admin.DELETE("/areas/:id", areaHandler.Delete)
+
+			admin.POST("/categorias-kpi", categoriaKPIHandler.Create)
+			admin.PUT("/categorias-kpi/:id", categoriaKPIHandler.Update)
+			admin.DELETE("/categorias-kpi/:id", categoriaKPIHandler.Delete)
+
+			admin.POST("/fuentes-datos", fuenteDatosHandler.Create)
+			admin.PUT("/fuentes-datos/:id", fuenteDatosHandler.Update)
+			admin.DELETE("/fuentes-datos/:id", fuenteDatosHandler.Delete)
+
+			admin.POST("/kpis", kpiHandler.Create)
+			admin.PUT("/kpis/:id", kpiHandler.Update)
+			admin.DELETE("/kpis/:id", kpiHandler.Delete)
+			admin.PUT("/kpis/:id/permisos/:idRol", kpiHandler.AsignarPermisoRol)
+			admin.DELETE("/kpis/:id/permisos/:idRol", kpiHandler.RevocarPermisoRol)
+		}
+	}
+
+	return router
+}
