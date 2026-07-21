@@ -25,7 +25,7 @@ backend/
 └── README.md
 ```
 
-**Módulo 1 (Seguridad y Accesos)** y **Módulo 2 (Definición Analítica)** están completos. Los demás módulos (alertas, reportes, generador ETL sintético, hechos) todavía no existen. Frontend previsto: Angular (no vive en este repo — este directorio quedó como subcarpeta `backend/` para dejar espacio a un futuro `frontend/` en la raíz del proyecto).
+**Módulo 1 (Seguridad y Accesos)**, **Módulo 2 (Definición Analítica)** y **Módulo 3 (Transaccional Analítico / hechos + generador sintético)** están completos. Los módulos de alertas y reportes todavía no existen. Frontend previsto: Angular (no vive en este repo — este directorio quedó como subcarpeta `backend/` para dejar espacio a un futuro `frontend/` en la raíz del proyecto).
 
 ## Modelo de datos
 
@@ -36,7 +36,7 @@ Basado en dos documentos fuente: el modelo E-R dedicado (`SIG-CLINICA-Modelo E-R
 | Seguridad y Accesos | `USUARIO`, `ROL`, `USUARIO_ROL`, `SESION` | ✅ API completa |
 | Definición Analítica (dimensiones) | `FUENTE_DATOS`, `AREA`, `CATEGORIA_KPI`, `KPI`, `KPI_PERMISO_ROL` | ✅ API completa |
 | — `META_PERIODICA` | `META_PERIODICA` | solo modelo, sin API (entidad inferida, ver nota abajo) |
-| Transaccional Analítico (hechos) | `HISTORIAL_KPI` | solo modelo, sin API |
+| Transaccional Analítico (hechos) | `HISTORIAL_KPI` | ✅ API completa + generador sintético |
 | Alertas Gerenciales | `CONFIGURACION_ALERTA`, `ALERTA_SUSCRIPCION`, `ALERTA_GENERADA` | solo modelos, sin API |
 | Reportes Ejecutivos | `PLANTILLA_REPORTE`, `REPORTE_GENERADO` | solo modelos, sin API |
 
@@ -160,6 +160,11 @@ Es idempotente (no duplica si ya existen). El MFA del admin se configura en su *
 | DELETE | `/api/v1/kpis/:id`             | Admin | Eliminar KPI                           |
 | PUT    | `/api/v1/kpis/:id/permisos/:idRol` | Admin | Asignar/actualizar permiso de un rol sobre un KPI (upsert) |
 | DELETE | `/api/v1/kpis/:id/permisos/:idRol` | Admin | Revocar permiso de un rol sobre un KPI |
+| GET    | `/api/v1/historial-kpi`         | Sí   | Listar historial de KPI (filtros opcionales `?id_kpi=`, `?desde=`, `?hasta=`, formato `YYYY-MM-DD`) |
+| GET    | `/api/v1/historial-kpi/:id`     | Sí   | Obtener un registro de historial por id |
+| POST   | `/api/v1/historial-kpi`         | Admin | Crear un registro de historial manual |
+| DELETE | `/api/v1/historial-kpi/:id`     | Admin | Eliminar un registro de historial |
+| POST   | `/api/v1/historial-kpi/generar-sintetico` | Admin | Generador ETL sintético: crea un registro por periodo (según `frecuencia_calculo` del KPI) entre `fecha_desde` y `fecha_hasta`, con valor aleatorio en `[valor_min, valor_max]` |
 
 "Admin" = autenticado **y** con el rol `Administrador del Sistema`. Los endpoints de alertas y reportes todavía no existen.
 
@@ -167,6 +172,7 @@ Notas de este módulo:
 - `POST/PUT /areas` y `POST/PUT /kpis` validan que las FKs referenciadas existan (`id_responsable`, `id_area`, `id_categoria`, `id_fuente`) y devuelven `400` con `"uno de los datos referenciados no existe"` en vez de dejar pasar el error crudo de Oracle (`ORA-02291`).
 - `KPI.frecuencia_calculo` se valida en el DTO (`oneof=DIARIA SEMANAL MENSUAL TRIMESTRAL`), no solo en el `CHECK` de la base de datos — un valor inválido da `400` con mensaje del validador de Gin, no un error de base de datos.
 - `AREA`, `CATEGORIA_KPI` y `FUENTE_DATOS` no tienen restricción `UNIQUE` de nombre en la base de datos (a diferencia de `USUARIO.correo` y `ROL.nombre_rol`), así que no hay validación de "nombre duplicado" para ellas — puede haber dos áreas con el mismo nombre.
+- El generador sintético (`POST /historial-kpi/generar-sintetico`) es el "ETL" del proyecto: como los sistemas transaccionales reales de la clínica (MediSoft, Fenix, LIS) no están disponibles, el propio backend genera los valores. Pasa por `frecuencia_calculo` del KPI para saber el paso entre periodos (diario/semanal/mensual/trimestral) y limita a 5000 registros por llamada para evitar cargas accidentales por un rango de fechas mal puesto.
 
 ## Variables de entorno (`.env`)
 
@@ -184,7 +190,7 @@ Notas de este módulo:
 
 ## Próximos pasos sugeridos
 
-- Elegir el siguiente módulo: con Seguridad y Definición Analítica listos, lo natural es el generador ETL sintético que puebla `HISTORIAL_KPI` (tabla de hechos), ya que Alertas y Reportes dependen de que haya datos históricos de KPI.
+- Con Seguridad, Definición Analítica y Transaccional Analítico (`HISTORIAL_KPI` + generador sintético) listos, lo natural es el módulo de **Alertas Gerenciales** (`CONFIGURACION_ALERTA`, `ALERTA_SUSCRIPCION`, `ALERTA_GENERADA`) — ya hay datos históricos contra los que evaluar umbrales. Nota: CU-07 (ciclo de vida PENDIENTE→RECONOCIDA) no calza del todo con el `CHECK` actual de `ALERTA_GENERADA.estado` (`PENDIENTE_ENVIO`/`ENVIADA`/`FALLO_ENVIO`) — revisar al construir este módulo.
 - Confirmar o corregir los campos inferidos de `META_PERIODICA` y `KPI.kpi_frecuencia_calc` contra la definición real si aparece. `META_PERIODICA` sigue sin API — decidir si se construye ahora o se espera a tener más contexto de cómo se usa.
 - Añadir tests (`*_test.go`) para services y handlers con `testify` + `sqlmock`/una Oracle de pruebas.
 - Restringir el header `Access-Control-Allow-Origin` en `internal/middleware/cors.go` antes de ir a producción.

@@ -1,0 +1,73 @@
+package repositories
+
+import (
+	"time"
+
+	"gorm.io/gorm"
+
+	"backend/internal/models"
+)
+
+// HistorialKPIFiltro permite acotar el listado por KPI y/o rango de fecha de referencia.
+// Los punteros nil se ignoran (sin filtrar por ese campo).
+type HistorialKPIFiltro struct {
+	IDKPI *uint32
+	Desde *time.Time
+	Hasta *time.Time
+}
+
+type HistorialKPIRepository interface {
+	Create(h *models.HistorialKPI) error
+	CreateBatch(hs []models.HistorialKPI) error
+	FindAll(filtro HistorialKPIFiltro) ([]models.HistorialKPI, error)
+	FindByID(id uint64) (*models.HistorialKPI, error)
+	Delete(id uint64) error
+}
+
+type historialKPIRepository struct {
+	db *gorm.DB
+}
+
+func NewHistorialKPIRepository(db *gorm.DB) HistorialKPIRepository {
+	return &historialKPIRepository{db: db}
+}
+
+func (r *historialKPIRepository) Create(h *models.HistorialKPI) error {
+	return r.db.Create(h).Error
+}
+
+func (r *historialKPIRepository) CreateBatch(hs []models.HistorialKPI) error {
+	return r.db.Create(&hs).Error
+}
+
+func (r *historialKPIRepository) FindAll(filtro HistorialKPIFiltro) ([]models.HistorialKPI, error) {
+	query := r.db.Model(&models.HistorialKPI{})
+
+	if filtro.IDKPI != nil {
+		query = query.Where(map[string]interface{}{"kpi_id": *filtro.IDKPI})
+	}
+	if filtro.Desde != nil {
+		query = query.Where(`"historial_fecha_ref" >= ?`, *filtro.Desde)
+	}
+	if filtro.Hasta != nil {
+		query = query.Where(`"historial_fecha_ref" <= ?`, *filtro.Hasta)
+	}
+
+	var registros []models.HistorialKPI
+	if err := query.Order(`"historial_fecha_ref" DESC`).Find(&registros).Error; err != nil {
+		return nil, err
+	}
+	return registros, nil
+}
+
+func (r *historialKPIRepository) FindByID(id uint64) (*models.HistorialKPI, error) {
+	var h models.HistorialKPI
+	if err := r.db.Where(map[string]interface{}{"historial_id": id}).First(&h).Error; err != nil {
+		return nil, err
+	}
+	return &h, nil
+}
+
+func (r *historialKPIRepository) Delete(id uint64) error {
+	return r.db.Where(map[string]interface{}{"historial_id": id}).Delete(&models.HistorialKPI{}).Error
+}

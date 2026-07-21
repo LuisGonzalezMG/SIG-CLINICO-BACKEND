@@ -13,3 +13,7 @@ func ParseUint32Param(c *gin.Context, name string) (uint32, error) {
 	}
 	return uint32(value), nil
 }
+
+func ParseUint64Param(c *gin.Context, name string) (uint64, error) {
+	return strconv.ParseUint(c.Param(name), 10, 64)
+}

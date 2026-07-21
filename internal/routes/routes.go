@@ -31,6 +31,7 @@ func Setup(db *gorm.DB, cfg *config.Config) *gin.Engine {
 	fuenteDatosRepo := repositories.NewFuenteDatosRepository(db)
 	kpiRepo := repositories.NewKPIRepository(db)
 	kpiPermisoRolRepo := repositories.NewKPIPermisoRolRepository(db)
+	historialKPIRepo := repositories.NewHistorialKPIRepository(db)
 
 	rolService := services.NewRolService(rolRepo)
 	usuarioService := services.NewUsuarioService(usuarioRepo, usuarioRolRepo)
@@ -39,6 +40,7 @@ func Setup(db *gorm.DB, cfg *config.Config) *gin.Engine {
 	categoriaKPIService := services.NewCategoriaKPIService(categoriaKPIRepo)
 	fuenteDatosService := services.NewFuenteDatosService(fuenteDatosRepo)
 	kpiService := services.NewKPIService(kpiRepo, kpiPermisoRolRepo)
+	historialKPIService := services.NewHistorialKPIService(historialKPIRepo, kpiRepo)
 
 	rolHandler := handlers.NewRolHandler(rolService)
 	usuarioHandler := handlers.NewUsuarioHandler(usuarioService)
@@ -47,6 +49,7 @@ func Setup(db *gorm.DB, cfg *config.Config) *gin.Engine {
 	categoriaKPIHandler := handlers.NewCategoriaKPIHandler(categoriaKPIService)
 	fuenteDatosHandler := handlers.NewFuenteDatosHandler(fuenteDatosService)
 	kpiHandler := handlers.NewKPIHandler(kpiService)
+	historialKPIHandler := handlers.NewHistorialKPIHandler(historialKPIService)
 
 	api := router.Group("/api/v1")
 
@@ -74,6 +77,8 @@ func Setup(db *gorm.DB, cfg *config.Config) *gin.Engine {
 		protected.GET("/kpis", kpiHandler.FindAll)
 		protected.GET("/kpis/:id", kpiHandler.FindByID)
 		protected.GET("/kpis/:id/permisos", kpiHandler.ListarPermisos)
+		protected.GET("/historial-kpi", historialKPIHandler.FindAll)
+		protected.GET("/historial-kpi/:id", historialKPIHandler.FindByID)
 
 		// Gestión de usuarios, roles y catálogo analítico: solo Administrador del Sistema
 		// (RBAC, doc. 5.2.1 — "gestiona ... catálogo de KPIs y configuración del sistema").
@@ -107,6 +112,10 @@ func Setup(db *gorm.DB, cfg *config.Config) *gin.Engine {
 			admin.DELETE("/kpis/:id", kpiHandler.Delete)
 			admin.PUT("/kpis/:id/permisos/:idRol", kpiHandler.AsignarPermisoRol)
 			admin.DELETE("/kpis/:id/permisos/:idRol", kpiHandler.RevocarPermisoRol)
+
+			admin.POST("/historial-kpi", historialKPIHandler.Create)
+			admin.DELETE("/historial-kpi/:id", historialKPIHandler.Delete)
+			admin.POST("/historial-kpi/generar-sintetico", historialKPIHandler.GenerarSintetico)
 		}
 	}
 
