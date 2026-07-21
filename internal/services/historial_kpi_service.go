@@ -106,7 +106,13 @@ func (s *HistorialKPIService) Delete(id uint64) error {
 		}
 		return err
 	}
-	return s.historialRepo.Delete(id)
+	if err := s.historialRepo.Delete(id); err != nil {
+		if isForeignKeyChildExists(err) {
+			return ErrTieneDependencias
+		}
+		return err
+	}
+	return nil
 }
 
 // GenerarSintetico es el "ETL" del proyecto: como los sistemas transaccionales reales de la

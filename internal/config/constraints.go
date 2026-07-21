@@ -35,6 +35,7 @@ var foreignKeys = []foreignKey{
 	{"FK_ALERTASUSC_USUARIO", "ALERTA_SUSCRIPCION", "user_id", "USUARIO", "user_id"},
 	{"FK_ALERTAGEN_CONF", "ALERTA_GENERADA", "config_alerta_id", "CONFIGURACION_ALERTA", "config_alerta_id"},
 	{"FK_ALERTAGEN_HISTKPI", "ALERTA_GENERADA", "historial_id", "HISTORIAL_KPI", "historial_id"},
+	{"FK_ALERTAGEN_USUARIO", "ALERTA_GENERADA", "alerta_reconocido_por", "USUARIO", "user_id"},
 	{"FK_PLANTREP_ROL", "PLANTILLA_REPORTE", "rol_id", "ROL", "rol_id"},
 	{"FK_REPGEN_PLANTILLA", "REPORTE_GENERADO", "plant_id", "PLANTILLA_REPORTE", "plant_id"},
 	{"FK_REPGEN_USUARIO", "REPORTE_GENERADO", "user_id", "USUARIO", "user_id"},

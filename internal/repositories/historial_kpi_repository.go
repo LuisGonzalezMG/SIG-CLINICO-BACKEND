@@ -22,6 +22,11 @@ type HistorialKPIRepository interface {
 	FindAll(filtro HistorialKPIFiltro) ([]models.HistorialKPI, error)
 	FindByID(id uint64) (*models.HistorialKPI, error)
 	Delete(id uint64) error
+	// FindUltimos devuelve hasta n registros de un KPI, del más reciente al más antiguo
+	// según fecha_referencia. Lo usa el motor de evaluación de alertas para comparar el
+	// último valor (y, en umbrales de variación porcentual, el anterior) sin traer todo
+	// el historial.
+	FindUltimos(idKPI uint32, n int) ([]models.HistorialKPI, error)
 }
 
 type historialKPIRepository struct {
@@ -70,4 +75,17 @@ func (r *historialKPIRepository) FindByID(id uint64) (*models.HistorialKPI, erro
 
 func (r *historialKPIRepository) Delete(id uint64) error {
 	return r.db.Where(map[string]interface{}{"historial_id": id}).Delete(&models.HistorialKPI{}).Error
+}
+
+func (r *historialKPIRepository) FindUltimos(idKPI uint32, n int) ([]models.HistorialKPI, error) {
+	var registros []models.HistorialKPI
+	err := r.db.
+		Where(map[string]interface{}{"kpi_id": idKPI}).
+		Order(`"historial_fecha_ref" DESC`).
+		Limit(n).
+		Find(&registros).Error
+	if err != nil {
+		return nil, err
+	}
+	return registros, nil
 }

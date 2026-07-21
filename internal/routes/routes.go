@@ -32,6 +32,9 @@ func Setup(db *gorm.DB, cfg *config.Config) *gin.Engine {
 	kpiRepo := repositories.NewKPIRepository(db)
 	kpiPermisoRolRepo := repositories.NewKPIPermisoRolRepository(db)
 	historialKPIRepo := repositories.NewHistorialKPIRepository(db)
+	configAlertaRepo := repositories.NewConfiguracionAlertaRepository(db)
+	alertaSuscripcionRepo := repositories.NewAlertaSuscripcionRepository(db)
+	alertaGeneradaRepo := repositories.NewAlertaGeneradaRepository(db)
 
 	rolService := services.NewRolService(rolRepo)
 	usuarioService := services.NewUsuarioService(usuarioRepo, usuarioRolRepo)
@@ -41,6 +44,9 @@ func Setup(db *gorm.DB, cfg *config.Config) *gin.Engine {
 	fuenteDatosService := services.NewFuenteDatosService(fuenteDatosRepo)
 	kpiService := services.NewKPIService(kpiRepo, kpiPermisoRolRepo)
 	historialKPIService := services.NewHistorialKPIService(historialKPIRepo, kpiRepo)
+	configAlertaService := services.NewConfiguracionAlertaService(configAlertaRepo)
+	alertaSuscripcionService := services.NewAlertaSuscripcionService(alertaSuscripcionRepo, configAlertaRepo)
+	alertaGeneradaService := services.NewAlertaGeneradaService(alertaGeneradaRepo, configAlertaRepo, historialKPIRepo)
 
 	rolHandler := handlers.NewRolHandler(rolService)
 	usuarioHandler := handlers.NewUsuarioHandler(usuarioService)
@@ -50,6 +56,9 @@ func Setup(db *gorm.DB, cfg *config.Config) *gin.Engine {
 	fuenteDatosHandler := handlers.NewFuenteDatosHandler(fuenteDatosService)
 	kpiHandler := handlers.NewKPIHandler(kpiService)
 	historialKPIHandler := handlers.NewHistorialKPIHandler(historialKPIService)
+	configAlertaHandler := handlers.NewConfiguracionAlertaHandler(configAlertaService)
+	alertaSuscripcionHandler := handlers.NewAlertaSuscripcionHandler(alertaSuscripcionService)
+	alertaGeneradaHandler := handlers.NewAlertaGeneradaHandler(alertaGeneradaService)
 
 	api := router.Group("/api/v1")
 
@@ -79,6 +88,16 @@ func Setup(db *gorm.DB, cfg *config.Config) *gin.Engine {
 		protected.GET("/kpis/:id/permisos", kpiHandler.ListarPermisos)
 		protected.GET("/historial-kpi", historialKPIHandler.FindAll)
 		protected.GET("/historial-kpi/:id", historialKPIHandler.FindByID)
+
+		protected.GET("/configuraciones-alerta", configAlertaHandler.FindAll)
+		protected.GET("/configuraciones-alerta/:id", configAlertaHandler.FindByID)
+		protected.POST("/configuraciones-alerta/:id/suscripciones", alertaSuscripcionHandler.Suscribir)
+		protected.DELETE("/configuraciones-alerta/:id/suscripciones", alertaSuscripcionHandler.Desuscribir)
+		protected.GET("/usuarios/me/suscripciones-alerta", alertaSuscripcionHandler.ListarMisSuscripciones)
+
+		protected.GET("/alertas", alertaGeneradaHandler.FindAll)
+		protected.GET("/alertas/:id", alertaGeneradaHandler.FindByID)
+		protected.PATCH("/alertas/:id/reconocer", alertaGeneradaHandler.Reconocer)
 
 		// Gestión de usuarios, roles y catálogo analítico: solo Administrador del Sistema
 		// (RBAC, doc. 5.2.1 — "gestiona ... catálogo de KPIs y configuración del sistema").
@@ -116,6 +135,13 @@ func Setup(db *gorm.DB, cfg *config.Config) *gin.Engine {
 			admin.POST("/historial-kpi", historialKPIHandler.Create)
 			admin.DELETE("/historial-kpi/:id", historialKPIHandler.Delete)
 			admin.POST("/historial-kpi/generar-sintetico", historialKPIHandler.GenerarSintetico)
+
+			admin.POST("/configuraciones-alerta", configAlertaHandler.Create)
+			admin.PUT("/configuraciones-alerta/:id", configAlertaHandler.Update)
+			admin.DELETE("/configuraciones-alerta/:id", configAlertaHandler.Delete)
+			admin.GET("/configuraciones-alerta/:id/suscripciones", alertaSuscripcionHandler.ListarPorConfig)
+
+			admin.POST("/alertas/evaluar", alertaGeneradaHandler.Evaluar)
 		}
 	}
 

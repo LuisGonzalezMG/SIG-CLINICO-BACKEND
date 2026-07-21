@@ -96,11 +96,14 @@ func (h *HistorialKPIHandler) Delete(c *gin.Context) {
 	}
 
 	if err := h.historialService.Delete(id); err != nil {
-		if errors.Is(err, services.ErrHistorialNoEncontrado) {
+		switch {
+		case errors.Is(err, services.ErrHistorialNoEncontrado):
 			utils.Error(c, http.StatusNotFound, err.Error())
-			return
+		case errors.Is(err, services.ErrTieneDependencias):
+			utils.Error(c, http.StatusConflict, err.Error())
+		default:
+			utils.Error(c, http.StatusInternalServerError, "no se pudo eliminar el registro de historial")
 		}
-		utils.Error(c, http.StatusInternalServerError, "no se pudo eliminar el registro de historial")
 		return
 	}
 

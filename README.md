@@ -25,7 +25,7 @@ backend/
 └── README.md
 ```
 
-**Módulo 1 (Seguridad y Accesos)**, **Módulo 2 (Definición Analítica)** y **Módulo 3 (Transaccional Analítico / hechos + generador sintético)** están completos. Los módulos de alertas y reportes todavía no existen. Frontend previsto: Angular (no vive en este repo — este directorio quedó como subcarpeta `backend/` para dejar espacio a un futuro `frontend/` en la raíz del proyecto).
+**Módulo 1 (Seguridad y Accesos)**, **Módulo 2 (Definición Analítica)**, **Módulo 3 (Transaccional Analítico / hechos + generador sintético)** y **Módulo 4 (Alertas Gerenciales)** están completos. El módulo de reportes todavía no existe. Frontend previsto: Angular (no vive en este repo — este directorio quedó como subcarpeta `backend/` para dejar espacio a un futuro `frontend/` en la raíz del proyecto).
 
 ## Modelo de datos
 
@@ -37,12 +37,14 @@ Basado en dos documentos fuente: el modelo E-R dedicado (`SIG-CLINICA-Modelo E-R
 | Definición Analítica (dimensiones) | `FUENTE_DATOS`, `AREA`, `CATEGORIA_KPI`, `KPI`, `KPI_PERMISO_ROL` | ✅ API completa |
 | — `META_PERIODICA` | `META_PERIODICA` | solo modelo, sin API (entidad inferida, ver nota abajo) |
 | Transaccional Analítico (hechos) | `HISTORIAL_KPI` | ✅ API completa + generador sintético |
-| Alertas Gerenciales | `CONFIGURACION_ALERTA`, `ALERTA_SUSCRIPCION`, `ALERTA_GENERADA` | solo modelos, sin API |
+| Alertas Gerenciales | `CONFIGURACION_ALERTA`, `ALERTA_SUSCRIPCION`, `ALERTA_GENERADA` | ✅ API completa + motor de evaluación |
 | Reportes Ejecutivos | `PLANTILLA_REPORTE`, `REPORTE_GENERADO` | solo modelos, sin API |
 
 > ⚠️ **`META_PERIODICA`** se menciona en la matriz de relaciones del PDF de modelo E-R (KPI → META_PERIODICA) pero ningún documento fuente define sus campos. Fueron **inferidos** (`meta_id`, `kpi_id`, `meta_periodo`, `meta_valor`, `meta_fecha_creacion`). Ajustar en [internal/models/meta_periodica.go](internal/models/meta_periodica.go) si aparece la definición real.
 >
 > ⚠️ **`KPI.kpi_frecuencia_calc`** aparece en el diagrama E-R del documento académico sin diccionario de datos que defina sus valores. Dominio inferido como `('DIARIA','SEMANAL','MENSUAL','TRIMESTRAL')` — ajustar si se define distinto.
+>
+> ⚠️ **`ALERTA_GENERADA` tiene DOS ciclos de vida separados a propósito**, porque los dos documentos fuente describen cosas distintas: `alerta_estado` (`PENDIENTE_ENVIO`/`ENVIADA`/`FALLO_ENVIO`, del PDF de modelo E-R) es sobre si la notificación se envió; `alerta_reconocida`/`alerta_reconocido_por`/`alerta_fecha_reconocimiento`/`alerta_nota_reconocimiento` (agregados para cumplir CU-07 del documento académico) es sobre si un usuario ya vio/reconoció la alerta. No son el mismo concepto — no colapsarlos en un solo campo.
 
 ### Convención de nombres de columna
 
@@ -165,14 +167,30 @@ Es idempotente (no duplica si ya existen). El MFA del admin se configura en su *
 | POST   | `/api/v1/historial-kpi`         | Admin | Crear un registro de historial manual |
 | DELETE | `/api/v1/historial-kpi/:id`     | Admin | Eliminar un registro de historial |
 | POST   | `/api/v1/historial-kpi/generar-sintetico` | Admin | Generador ETL sintético: crea un registro por periodo (según `frecuencia_calculo` del KPI) entre `fecha_desde` y `fecha_hasta`, con valor aleatorio en `[valor_min, valor_max]` |
+| GET    | `/api/v1/configuraciones-alerta`      | Sí   | Listar configuraciones de alerta |
+| GET    | `/api/v1/configuraciones-alerta/:id`  | Sí   | Obtener una configuración por id |
+| POST   | `/api/v1/configuraciones-alerta`      | Admin | Crear configuración de alerta (umbral por KPI) |
+| PUT    | `/api/v1/configuraciones-alerta/:id`  | Admin | Actualizar configuración de alerta |
+| DELETE | `/api/v1/configuraciones-alerta/:id`  | Admin | Eliminar configuración de alerta (409 si ya generó alertas) |
+| POST   | `/api/v1/configuraciones-alerta/:id/suscripciones`   | Sí   | Suscribirse (a sí mismo) a una configuración de alerta, idempotente |
+| DELETE | `/api/v1/configuraciones-alerta/:id/suscripciones`   | Sí   | Desuscribirse (a sí mismo) de una configuración de alerta |
+| GET    | `/api/v1/configuraciones-alerta/:id/suscripciones`   | Admin | Listar quién está suscrito a una configuración |
+| GET    | `/api/v1/usuarios/me/suscripciones-alerta`           | Sí   | Listar las propias suscripciones a alertas |
+| GET    | `/api/v1/alertas`                     | Sí   | Listar alertas generadas (filtros opcionales `?config_alerta_id=`, `?reconocida=true\|false`) |
+| GET    | `/api/v1/alertas/:id`                 | Sí   | Obtener una alerta por id |
+| PATCH  | `/api/v1/alertas/:id/reconocer`       | Sí   | Reconocer una alerta (CU-07): marca `alerta_reconocida=true` con actor/timestamp/nota |
+| POST   | `/api/v1/alertas/evaluar`             | Admin | Motor de alertas: evalúa cada configuración activa contra el último valor de `HISTORIAL_KPI` del KPI correspondiente y genera las alertas que corresponda |
 
-"Admin" = autenticado **y** con el rol `Administrador del Sistema`. Los endpoints de alertas y reportes todavía no existen.
+"Admin" = autenticado **y** con el rol `Administrador del Sistema`. El endpoint de reportes todavía no existe.
 
 Notas de este módulo:
 - `POST/PUT /areas` y `POST/PUT /kpis` validan que las FKs referenciadas existan (`id_responsable`, `id_area`, `id_categoria`, `id_fuente`) y devuelven `400` con `"uno de los datos referenciados no existe"` en vez de dejar pasar el error crudo de Oracle (`ORA-02291`).
 - `KPI.frecuencia_calculo` se valida en el DTO (`oneof=DIARIA SEMANAL MENSUAL TRIMESTRAL`), no solo en el `CHECK` de la base de datos — un valor inválido da `400` con mensaje del validador de Gin, no un error de base de datos.
 - `AREA`, `CATEGORIA_KPI` y `FUENTE_DATOS` no tienen restricción `UNIQUE` de nombre en la base de datos (a diferencia de `USUARIO.correo` y `ROL.nombre_rol`), así que no hay validación de "nombre duplicado" para ellas — puede haber dos áreas con el mismo nombre.
 - El generador sintético (`POST /historial-kpi/generar-sintetico`) es el "ETL" del proyecto: como los sistemas transaccionales reales de la clínica (MediSoft, Fenix, LIS) no están disponibles, el propio backend genera los valores. Pasa por `frecuencia_calculo` del KPI para saber el paso entre periodos (diario/semanal/mensual/trimestral) y limita a 5000 registros por llamada para evitar cargas accidentales por un rango de fechas mal puesto.
+- **`POST /alertas/evaluar`** es el motor de alertas: no hay scheduler/cron en este backend (es solo una API REST), así que la evaluación se dispara manualmente, igual que el generador sintético. Para cada `CONFIGURACION_ALERTA` activa, toma el último valor de `HISTORIAL_KPI` del KPI correspondiente (y el anterior, si el umbral es `VARIACION_PORCENTUAL`) y genera una `ALERTA_GENERADA` si se cruza el umbral. Es idempotente: no vuelve a generar una alerta para el mismo par (configuración, registro de historial) si ya existe una.
+- `ALERTA_GENERADA` no tiene endpoint `DELETE` — es intencional, es un repositorio histórico/de auditoría (como el resto de módulos "hechos" del sistema), no una tabla de gestión.
+- Borrar un `HISTORIAL_KPI` o una `CONFIGURACION_ALERTA` que ya generó alguna alerta devuelve `409` (`"no se puede eliminar: tiene registros que dependen de él"`) en vez del error crudo de Oracle (`ORA-02292`).
 
 ## Variables de entorno (`.env`)
 
@@ -190,7 +208,8 @@ Notas de este módulo:
 
 ## Próximos pasos sugeridos
 
-- Con Seguridad, Definición Analítica y Transaccional Analítico (`HISTORIAL_KPI` + generador sintético) listos, lo natural es el módulo de **Alertas Gerenciales** (`CONFIGURACION_ALERTA`, `ALERTA_SUSCRIPCION`, `ALERTA_GENERADA`) — ya hay datos históricos contra los que evaluar umbrales. Nota: CU-07 (ciclo de vida PENDIENTE→RECONOCIDA) no calza del todo con el `CHECK` actual de `ALERTA_GENERADA.estado` (`PENDIENTE_ENVIO`/`ENVIADA`/`FALLO_ENVIO`) — revisar al construir este módulo.
+- Con Seguridad, Definición Analítica, Transaccional Analítico y Alertas Gerenciales listos, el módulo que queda del modelo de datos es **Reportes Ejecutivos** (`PLANTILLA_REPORTE`, `REPORTE_GENERADO`). Ojo con los requisitos ISO 9001 de M06 (código `RPT-[AÑO]-[MES]-[SECUENCIAL]`, hash SHA-256, retención 5 años) — `ReporteGenerado` no tiene campos para eso todavía.
+- No hay ningún mecanismo de envío real de notificaciones (email/push) para las alertas — `alerta_estado` queda siempre en `PENDIENTE_ENVIO` porque no existe ese canal. Si se necesita de verdad, es un módulo aparte (no estaba en el alcance pedido).
 - Confirmar o corregir los campos inferidos de `META_PERIODICA` y `KPI.kpi_frecuencia_calc` contra la definición real si aparece. `META_PERIODICA` sigue sin API — decidir si se construye ahora o se espera a tener más contexto de cómo se usa.
 - Añadir tests (`*_test.go`) para services y handlers con `testify` + `sqlmock`/una Oracle de pruebas.
 - Restringir el header `Access-Control-Allow-Origin` en `internal/middleware/cors.go` antes de ir a producción.
