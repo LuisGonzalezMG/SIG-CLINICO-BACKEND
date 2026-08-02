@@ -15,3 +15,6 @@ vendor/
 # IDE
 .vscode/
 .idea/
+
+# Notas internas, no se comparten en el repo
+FRONTEND_PROMPT.md

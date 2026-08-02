@@ -8,7 +8,8 @@ type PlantillaReporte struct {
 	Descripcion     string `gorm:"column:plant_desc;type:VARCHAR2(300)" json:"plant_desc"`
 	EstructuraJSON  string `gorm:"column:plant_estructura_json;type:CLOB" json:"plant_estructura_json"`
 	FormatoSalida   string `gorm:"column:plant_formato_salida;type:VARCHAR2(10);not null;check:chk_plantilla_formato,\"plant_formato_salida\" IN ('PDF','EXCEL','AMBOS')" json:"plant_formato_salida"`
-	Activo          bool   `gorm:"column:plant_activo;type:BOOLEAN;not null;default:true" json:"plant_activo"`
+	// Sin "default:true" a propósito, ver comentario en internal/models/area.go.
+	Activo bool `gorm:"column:plant_activo;type:BOOLEAN;not null" json:"plant_activo"`
 }
 
 func (PlantillaReporte) TableName() string {

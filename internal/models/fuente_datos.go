@@ -6,7 +6,8 @@ type FuenteDatos struct {
 	NombreFuente string `gorm:"column:fdata_nombre;type:VARCHAR2(100);not null" json:"fdata_nombre"`
 	TipoFuente   string `gorm:"column:fdata_tipo;type:VARCHAR2(50);not null" json:"fdata_tipo"`
 	Descripcion  string `gorm:"column:fdata_desc;type:VARCHAR2(255)" json:"fdata_desc"`
-	Activo       bool   `gorm:"column:fdata_activo;type:BOOLEAN;not null;default:true" json:"fdata_activo"`
+	// Sin "default:true" a propósito, ver comentario en internal/models/area.go.
+	Activo bool `gorm:"column:fdata_activo;type:BOOLEAN;not null" json:"fdata_activo"`
 }
 
 func (FuenteDatos) TableName() string {

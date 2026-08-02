@@ -6,7 +6,8 @@ type ConfiguracionAlerta struct {
 	IDKPI          uint32  `gorm:"column:kpi_id;autoIncrement:false;type:INTEGER;not null" json:"kpi_id"`
 	TipoUmbral     string  `gorm:"column:config_alerta_tipo_umbral;type:VARCHAR2(30);not null;check:chk_tipo_umbral,\"config_alerta_tipo_umbral\" IN ('SUPERIOR','INFERIOR','VARIACION_PORCENTUAL')" json:"config_alerta_tipo_umbral"`
 	ValorUmbral    float64 `gorm:"column:config_alerta_valor_umbral;type:NUMBER(15,4);not null" json:"config_alerta_valor_umbral"`
-	Activo         bool    `gorm:"column:config_alerta_activo;type:BOOLEAN;not null;default:true" json:"config_alerta_activo"`
+	// Sin "default:true" a propósito, ver comentario en internal/models/area.go.
+	Activo bool `gorm:"column:config_alerta_activo;type:BOOLEAN;not null" json:"config_alerta_activo"`
 }
 
 func (ConfiguracionAlerta) TableName() string {

@@ -6,7 +6,10 @@ type Area struct {
 	IDResponsable uint32 `gorm:"column:responsable_id;autoIncrement:false;type:INTEGER;not null" json:"responsable_id"`
 	NombreArea    string `gorm:"column:area_nombre;type:VARCHAR2(100);not null" json:"area_nombre"`
 	Descripcion   string `gorm:"column:area_desc;type:VARCHAR2(255)" json:"area_desc"`
-	Activo        bool   `gorm:"column:area_activo;type:BOOLEAN;not null;default:true" json:"area_activo"`
+	// Sin "default:true" a propósito: con ese tag, GORM omite el campo del INSERT cuando
+	// vale su cero (false) y deja que Oracle aplique el DEFAULT — un cliente que mandaba
+	// "activo": false explícito terminaba guardado como true. Bug real, ver README.
+	Activo bool `gorm:"column:area_activo;type:BOOLEAN;not null" json:"area_activo"`
 }
 
 func (Area) TableName() string {

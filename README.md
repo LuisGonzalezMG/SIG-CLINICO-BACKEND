@@ -25,7 +25,7 @@ backend/
 └── README.md
 ```
 
-**Módulo 1 (Seguridad y Accesos)**, **Módulo 2 (Definición Analítica)**, **Módulo 3 (Transaccional Analítico / hechos + generador sintético)** y **Módulo 4 (Alertas Gerenciales)** están completos. El módulo de reportes todavía no existe. Frontend previsto: Angular (no vive en este repo — este directorio quedó como subcarpeta `backend/` para dejar espacio a un futuro `frontend/` en la raíz del proyecto).
+**Los 5 módulos del modelo de datos están completos**: Seguridad y Accesos, Definición Analítica, Transaccional Analítico (hechos + generador sintético), Alertas Gerenciales y Reportes Ejecutivos. Frontend previsto: Angular (no vive en este repo — este directorio quedó como subcarpeta `backend/` para dejar espacio a un futuro `frontend/` en la raíz del proyecto).
 
 ## Modelo de datos
 
@@ -38,13 +38,15 @@ Basado en dos documentos fuente: el modelo E-R dedicado (`SIG-CLINICA-Modelo E-R
 | — `META_PERIODICA` | `META_PERIODICA` | solo modelo, sin API (entidad inferida, ver nota abajo) |
 | Transaccional Analítico (hechos) | `HISTORIAL_KPI` | ✅ API completa + generador sintético |
 | Alertas Gerenciales | `CONFIGURACION_ALERTA`, `ALERTA_SUSCRIPCION`, `ALERTA_GENERADA` | ✅ API completa + motor de evaluación |
-| Reportes Ejecutivos | `PLANTILLA_REPORTE`, `REPORTE_GENERADO` | solo modelos, sin API |
+| Reportes Ejecutivos | `PLANTILLA_REPORTE`, `REPORTE_GENERADO` | ✅ API completa (ISO 9001: código trazable + hash SHA-256) |
 
 > ⚠️ **`META_PERIODICA`** se menciona en la matriz de relaciones del PDF de modelo E-R (KPI → META_PERIODICA) pero ningún documento fuente define sus campos. Fueron **inferidos** (`meta_id`, `kpi_id`, `meta_periodo`, `meta_valor`, `meta_fecha_creacion`). Ajustar en [internal/models/meta_periodica.go](internal/models/meta_periodica.go) si aparece la definición real.
 >
 > ⚠️ **`KPI.kpi_frecuencia_calc`** aparece en el diagrama E-R del documento académico sin diccionario de datos que defina sus valores. Dominio inferido como `('DIARIA','SEMANAL','MENSUAL','TRIMESTRAL')` — ajustar si se define distinto.
 >
 > ⚠️ **`ALERTA_GENERADA` tiene DOS ciclos de vida separados a propósito**, porque los dos documentos fuente describen cosas distintas: `alerta_estado` (`PENDIENTE_ENVIO`/`ENVIADA`/`FALLO_ENVIO`, del PDF de modelo E-R) es sobre si la notificación se envió; `alerta_reconocida`/`alerta_reconocido_por`/`alerta_fecha_reconocimiento`/`alerta_nota_reconocimiento` (agregados para cumplir CU-07 del documento académico) es sobre si un usuario ya vio/reconoció la alerta. No son el mismo concepto — no colapsarlos en un solo campo.
+>
+> ⚠️ **`REPORTE_GENERADO.rep_codigo` y `.rep_hash_sha256`** no estaban en ningún diagrama E-R — se agregaron para cumplir los requisitos ISO 9001 de M06 del documento académico (código único trazable `RPT-[AÑO]-[MES]-[SECUENCIAL]`, hash SHA-256). Como no hay generador real de PDF/Excel, ambos se calculan sobre un contenido sintético determinístico (no son valores inventados, son cálculos reales sobre ese contenido simulado) — ver sección de Reportes más abajo.
 
 ### Convención de nombres de columna
 
@@ -61,6 +63,7 @@ Otras convenciones de `internal/models/` (importantes si vas a agregar un modelo
 - **Ningún modelo tiene campos de asociación Go** (`Usuario Usuario gorm:"foreignKey:...;references:..."`) — es deliberado. Declarar ese tipo de campo corrompía el DDL de otras columnas (bug confirmado del driver). Los repositories hacen joins explícitos con SQL crudo en vez de `Preload`.
 - Las 19 FKs se crean explícitamente en [internal/config/constraints.go](internal/config/constraints.go) con SQL directo, **no** con la generación automática de FKs de GORM (bug confirmado: falla con `ORA-02270` cuando el nombre de columna FK coincide con el de la PK referenciada). Si agregas un modelo con FK nueva, sumá su entrada al slice `foreignKeys` de ese archivo.
 - **`AutoMigrate` agrega `NOT NULL` a una columna existente, pero no lo quita.** Si le sacás `not null` al tag de un campo que ya existía en la tabla, GORM emite `ALTER TABLE ... MODIFY "col" TIPO` sin la cláusula `NULL` explícita, y Oracle deja la restricción vieja intacta. Si necesitás relajar una columna así, hay que correr el `ALTER TABLE "TABLA" MODIFY "columna" NULL` a mano una vez.
+- **No usar `gorm:"default:..."` en un campo `bool` (u otro tipo) que un cliente de la API pueda necesitar mandar explícitamente en su valor cero.** Bug real, confirmado 2026-08-02: cuando un campo tiene tag `default:`, GORM omite esa columna del `INSERT` si el valor en memoria es el cero de su tipo (`false` para bool) y deja que Oracle aplique el `DEFAULT` — así que `"activo": false` explícito en el body terminaba guardado como `true` en `Area`, `FuenteDatos`, `KPI`, `ConfiguracionAlerta` y `PlantillaReporte`. Fix: se sacó `;default:true` de esos 5 campos (quedó solo `not null`), así el valor que manda el cliente siempre se escribe tal cual. Si un modelo nuevo necesita un booleano con default real, hay que resolverlo en el DTO/service (ej. un `*bool` que distinga "no lo mandaron" de "lo mandaron en false"), no con el tag de GORM.
 
 ### Repositories: reglas para evitar `ORA-00904`
 
@@ -180,8 +183,16 @@ Es idempotente (no duplica si ya existen). El MFA del admin se configura en su *
 | GET    | `/api/v1/alertas/:id`                 | Sí   | Obtener una alerta por id |
 | PATCH  | `/api/v1/alertas/:id/reconocer`       | Sí   | Reconocer una alerta (CU-07): marca `alerta_reconocida=true` con actor/timestamp/nota |
 | POST   | `/api/v1/alertas/evaluar`             | Admin | Motor de alertas: evalúa cada configuración activa contra el último valor de `HISTORIAL_KPI` del KPI correspondiente y genera las alertas que corresponda |
+| GET    | `/api/v1/plantillas-reporte`          | Sí   | Listar plantillas de reporte |
+| GET    | `/api/v1/plantillas-reporte/:id`      | Sí   | Obtener una plantilla por id |
+| POST   | `/api/v1/plantillas-reporte`          | Admin | Crear plantilla de reporte |
+| PUT    | `/api/v1/plantillas-reporte/:id`      | Admin | Actualizar plantilla de reporte |
+| DELETE | `/api/v1/plantillas-reporte/:id`      | Admin | Eliminar plantilla de reporte (409 si ya tiene reportes generados) |
+| GET    | `/api/v1/reportes`                    | Sí   | Listar reportes generados (filtros opcionales `?id_plantilla=`, `?id_usuario=`) |
+| GET    | `/api/v1/reportes/:id`                | Sí   | Obtener un reporte por id |
+| POST   | `/api/v1/reportes`                    | Sí   | Generar un reporte a partir de una plantilla activa |
 
-"Admin" = autenticado **y** con el rol `Administrador del Sistema`. El endpoint de reportes todavía no existe.
+"Admin" = autenticado **y** con el rol `Administrador del Sistema`.
 
 Notas de este módulo:
 - `POST/PUT /areas` y `POST/PUT /kpis` validan que las FKs referenciadas existan (`id_responsable`, `id_area`, `id_categoria`, `id_fuente`) y devuelven `400` con `"uno de los datos referenciados no existe"` en vez de dejar pasar el error crudo de Oracle (`ORA-02291`).
@@ -190,7 +201,9 @@ Notas de este módulo:
 - El generador sintético (`POST /historial-kpi/generar-sintetico`) es el "ETL" del proyecto: como los sistemas transaccionales reales de la clínica (MediSoft, Fenix, LIS) no están disponibles, el propio backend genera los valores. Pasa por `frecuencia_calculo` del KPI para saber el paso entre periodos (diario/semanal/mensual/trimestral) y limita a 5000 registros por llamada para evitar cargas accidentales por un rango de fechas mal puesto.
 - **`POST /alertas/evaluar`** es el motor de alertas: no hay scheduler/cron en este backend (es solo una API REST), así que la evaluación se dispara manualmente, igual que el generador sintético. Para cada `CONFIGURACION_ALERTA` activa, toma el último valor de `HISTORIAL_KPI` del KPI correspondiente (y el anterior, si el umbral es `VARIACION_PORCENTUAL`) y genera una `ALERTA_GENERADA` si se cruza el umbral. Es idempotente: no vuelve a generar una alerta para el mismo par (configuración, registro de historial) si ya existe una.
 - `ALERTA_GENERADA` no tiene endpoint `DELETE` — es intencional, es un repositorio histórico/de auditoría (como el resto de módulos "hechos" del sistema), no una tabla de gestión.
-- Borrar un `HISTORIAL_KPI` o una `CONFIGURACION_ALERTA` que ya generó alguna alerta devuelve `409` (`"no se puede eliminar: tiene registros que dependen de él"`) en vez del error crudo de Oracle (`ORA-02292`).
+- Borrar un `HISTORIAL_KPI` o una `CONFIGURACION_ALERTA` que ya generó alguna alerta devuelve `409` (`"no se puede eliminar: tiene registros que dependen de él"`) en vez del error crudo de Oracle (`ORA-02292`). Lo mismo aplica a `PLANTILLA_REPORTE` con reportes generados.
+- **`POST /reportes`** simula la generación de un documento: no hay motor real de PDF/Excel, así que arma un contenido sintético (plantilla + periodo + usuario + timestamp) y calcula **de verdad** el tamaño en bytes y el hash SHA-256 de ese contenido — no son números inventados. Asigna un `rep_codigo` único con el formato ISO 9001 del documento (`RPT-[AÑO]-[MES]-[SECUENCIAL]`, secuencial reiniciado cada mes calendario). Si la plantilla tiene `formato_salida: "AMBOS"`, el body de la request debe indicar `"formato": "PDF"` o `"EXCEL"` (400 si falta o si no coincide con el formato fijo de una plantilla que no es `AMBOS`). `400` también si la plantilla existe pero está `activo: false`.
+- `REPORTE_GENERADO` no tiene endpoint `DELETE`, igual que `ALERTA_GENERADA` — es histórico, y el requisito ISO 9001 de retención mínima de 5 años refuerza que no debería ser borrable desde la API.
 
 ## Variables de entorno (`.env`)
 
@@ -208,8 +221,11 @@ Notas de este módulo:
 
 ## Próximos pasos sugeridos
 
-- Con Seguridad, Definición Analítica, Transaccional Analítico y Alertas Gerenciales listos, el módulo que queda del modelo de datos es **Reportes Ejecutivos** (`PLANTILLA_REPORTE`, `REPORTE_GENERADO`). Ojo con los requisitos ISO 9001 de M06 (código `RPT-[AÑO]-[MES]-[SECUENCIAL]`, hash SHA-256, retención 5 años) — `ReporteGenerado` no tiene campos para eso todavía.
+Los 5 módulos del modelo de datos ya tienen API completa. Lo que queda es transversal:
+
 - No hay ningún mecanismo de envío real de notificaciones (email/push) para las alertas — `alerta_estado` queda siempre en `PENDIENTE_ENVIO` porque no existe ese canal. Si se necesita de verdad, es un módulo aparte (no estaba en el alcance pedido).
+- No hay generador real de PDF/Excel — `POST /reportes` simula el documento (contenido sintético + hash/tamaño reales sobre ese contenido). Si se necesita el archivo físico de verdad, es una librería aparte (ej. `gofpdf`/`excelize`) fuera del alcance pedido hasta ahora.
+- Repasar los 5 modelos con campo `Activo` (`Area`, `FuenteDatos`, `KPI`, `ConfiguracionAlerta`, `PlantillaReporte`) si se agregan tests automatizados — son los que tenían el bug de `default:true` corregido el 2026-08-02, buen lugar para un test de regresión (`POST` con `"activo": false` y verificar que se guarda así).
 - Confirmar o corregir los campos inferidos de `META_PERIODICA` y `KPI.kpi_frecuencia_calc` contra la definición real si aparece. `META_PERIODICA` sigue sin API — decidir si se construye ahora o se espera a tener más contexto de cómo se usa.
 - Añadir tests (`*_test.go`) para services y handlers con `testify` + `sqlmock`/una Oracle de pruebas.
 - Restringir el header `Access-Control-Allow-Origin` en `internal/middleware/cors.go` antes de ir a producción.

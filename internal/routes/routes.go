@@ -35,6 +35,8 @@ func Setup(db *gorm.DB, cfg *config.Config) *gin.Engine {
 	configAlertaRepo := repositories.NewConfiguracionAlertaRepository(db)
 	alertaSuscripcionRepo := repositories.NewAlertaSuscripcionRepository(db)
 	alertaGeneradaRepo := repositories.NewAlertaGeneradaRepository(db)
+	plantillaReporteRepo := repositories.NewPlantillaReporteRepository(db)
+	reporteGeneradoRepo := repositories.NewReporteGeneradoRepository(db)
 
 	rolService := services.NewRolService(rolRepo)
 	usuarioService := services.NewUsuarioService(usuarioRepo, usuarioRolRepo)
@@ -47,6 +49,8 @@ func Setup(db *gorm.DB, cfg *config.Config) *gin.Engine {
 	configAlertaService := services.NewConfiguracionAlertaService(configAlertaRepo)
 	alertaSuscripcionService := services.NewAlertaSuscripcionService(alertaSuscripcionRepo, configAlertaRepo)
 	alertaGeneradaService := services.NewAlertaGeneradaService(alertaGeneradaRepo, configAlertaRepo, historialKPIRepo)
+	plantillaReporteService := services.NewPlantillaReporteService(plantillaReporteRepo)
+	reporteGeneradoService := services.NewReporteGeneradoService(reporteGeneradoRepo, plantillaReporteRepo)
 
 	rolHandler := handlers.NewRolHandler(rolService)
 	usuarioHandler := handlers.NewUsuarioHandler(usuarioService)
@@ -59,6 +63,8 @@ func Setup(db *gorm.DB, cfg *config.Config) *gin.Engine {
 	configAlertaHandler := handlers.NewConfiguracionAlertaHandler(configAlertaService)
 	alertaSuscripcionHandler := handlers.NewAlertaSuscripcionHandler(alertaSuscripcionService)
 	alertaGeneradaHandler := handlers.NewAlertaGeneradaHandler(alertaGeneradaService)
+	plantillaReporteHandler := handlers.NewPlantillaReporteHandler(plantillaReporteService)
+	reporteGeneradoHandler := handlers.NewReporteGeneradoHandler(reporteGeneradoService)
 
 	api := router.Group("/api/v1")
 
@@ -98,6 +104,12 @@ func Setup(db *gorm.DB, cfg *config.Config) *gin.Engine {
 		protected.GET("/alertas", alertaGeneradaHandler.FindAll)
 		protected.GET("/alertas/:id", alertaGeneradaHandler.FindByID)
 		protected.PATCH("/alertas/:id/reconocer", alertaGeneradaHandler.Reconocer)
+
+		protected.GET("/plantillas-reporte", plantillaReporteHandler.FindAll)
+		protected.GET("/plantillas-reporte/:id", plantillaReporteHandler.FindByID)
+		protected.GET("/reportes", reporteGeneradoHandler.FindAll)
+		protected.GET("/reportes/:id", reporteGeneradoHandler.FindByID)
+		protected.POST("/reportes", reporteGeneradoHandler.Generar)
 
 		// Gestión de usuarios, roles y catálogo analítico: solo Administrador del Sistema
 		// (RBAC, doc. 5.2.1 — "gestiona ... catálogo de KPIs y configuración del sistema").
@@ -142,6 +154,10 @@ func Setup(db *gorm.DB, cfg *config.Config) *gin.Engine {
 			admin.GET("/configuraciones-alerta/:id/suscripciones", alertaSuscripcionHandler.ListarPorConfig)
 
 			admin.POST("/alertas/evaluar", alertaGeneradaHandler.Evaluar)
+
+			admin.POST("/plantillas-reporte", plantillaReporteHandler.Create)
+			admin.PUT("/plantillas-reporte/:id", plantillaReporteHandler.Update)
+			admin.DELETE("/plantillas-reporte/:id", plantillaReporteHandler.Delete)
 		}
 	}
 

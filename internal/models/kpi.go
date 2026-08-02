@@ -16,9 +16,10 @@ type KPI struct {
 	// (kpi_frecuencia_calc) pero sin diccionario de datos que defina sus valores válidos.
 	// Dominio inferido siguiendo el patrón del resto del catálogo; ajustar si aparece la
 	// definición original.
-	FrecuenciaCalculo string    `gorm:"column:kpi_frecuencia_calc;type:VARCHAR2(20);not null;check:chk_kpi_frecuencia,\"kpi_frecuencia_calc\" IN ('DIARIA','SEMANAL','MENSUAL','TRIMESTRAL')" json:"kpi_frecuencia_calc"`
-	Activo            bool      `gorm:"column:kpi_activo;type:BOOLEAN;not null;default:true" json:"kpi_activo"`
-	FechaCreacion     time.Time `gorm:"column:kpi_fecha_creacion;type:DATE;not null" json:"kpi_fecha_creacion"`
+	FrecuenciaCalculo string `gorm:"column:kpi_frecuencia_calc;type:VARCHAR2(20);not null;check:chk_kpi_frecuencia,\"kpi_frecuencia_calc\" IN ('DIARIA','SEMANAL','MENSUAL','TRIMESTRAL')" json:"kpi_frecuencia_calc"`
+	// Sin "default:true" a propósito, ver comentario en internal/models/area.go.
+	Activo        bool      `gorm:"column:kpi_activo;type:BOOLEAN;not null" json:"kpi_activo"`
+	FechaCreacion time.Time `gorm:"column:kpi_fecha_creacion;type:DATE;not null" json:"kpi_fecha_creacion"`
 }
 
 func (KPI) TableName() string {
