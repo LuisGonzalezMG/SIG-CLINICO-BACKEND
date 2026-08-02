@@ -13,6 +13,9 @@ type KPIPermisoRolRepository interface {
 	Upsert(permiso *models.KPIPermisoRol) error
 	Revoke(idKPI, idRol uint32) error
 	ListByKPI(idKPI uint32) ([]models.KPIPermisoRol, error)
+	// ListKPIIDsVisibles devuelve los id_kpi que tienen puede_ver=true para al menos uno
+	// de los roles dados (CU-03: visibilidad de KPI por rol).
+	ListKPIIDsVisibles(idsRol []uint32) ([]uint32, error)
 }
 
 type kpiPermisoRolRepository struct {
@@ -55,4 +58,17 @@ func (r *kpiPermisoRolRepository) ListByKPI(idKPI uint32) ([]models.KPIPermisoRo
 		return nil, err
 	}
 	return permisos, nil
+}
+
+func (r *kpiPermisoRolRepository) ListKPIIDsVisibles(idsRol []uint32) ([]uint32, error) {
+	var ids []uint32
+	err := r.db.Model(&models.KPIPermisoRol{}).
+		Distinct(`"kpi_id"`).
+		Where(map[string]interface{}{"puede_ver": true}).
+		Where(`"rol_id" IN ?`, idsRol).
+		Pluck(`"kpi_id"`, &ids).Error
+	if err != nil {
+		return nil, err
+	}
+	return ids, nil
 }

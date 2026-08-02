@@ -43,7 +43,20 @@ func (h *AlertaGeneradaHandler) FindAll(c *gin.Context) {
 		reconocida = &value
 	}
 
-	alertas, err := h.alertaService.FindAll(idConfigAlerta, reconocida)
+	var idUsuarioSuscrito *uint32
+	if miasStr := c.Query("mias"); miasStr != "" {
+		mias, err := strconv.ParseBool(miasStr)
+		if err != nil {
+			utils.Error(c, http.StatusBadRequest, "mias inválido, se espera true o false")
+			return
+		}
+		if mias {
+			idUsuario := c.MustGet(middleware.ContextUserIDKey).(uint32)
+			idUsuarioSuscrito = &idUsuario
+		}
+	}
+
+	alertas, err := h.alertaService.FindAll(idConfigAlerta, reconocida, idUsuarioSuscrito)
 	if err != nil {
 		utils.Error(c, http.StatusInternalServerError, "no se pudieron obtener las alertas")
 		return

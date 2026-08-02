@@ -24,10 +24,11 @@ func NewAlertaGeneradaService(alertaRepo repositories.AlertaGeneradaRepository, 
 	return &AlertaGeneradaService{alertaRepo: alertaRepo, configRepo: configRepo, historialRepo: historialRepo}
 }
 
-func (s *AlertaGeneradaService) FindAll(idConfigAlerta *uint32, reconocida *bool) ([]dto.AlertaGeneradaResponse, error) {
+func (s *AlertaGeneradaService) FindAll(idConfigAlerta *uint32, reconocida *bool, idUsuarioSuscrito *uint32) ([]dto.AlertaGeneradaResponse, error) {
 	alertas, err := s.alertaRepo.FindAll(repositories.AlertaGeneradaFiltro{
-		IDConfigAlerta: idConfigAlerta,
-		Reconocida:     reconocida,
+		IDConfigAlerta:    idConfigAlerta,
+		Reconocida:        reconocida,
+		IDUsuarioSuscrito: idUsuarioSuscrito,
 	})
 	if err != nil {
 		return nil, err

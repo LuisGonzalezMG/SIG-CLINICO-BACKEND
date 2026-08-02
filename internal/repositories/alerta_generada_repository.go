@@ -11,6 +11,9 @@ import (
 type AlertaGeneradaFiltro struct {
 	IDConfigAlerta *uint32
 	Reconocida     *bool
+	// IDUsuarioSuscrito: si viene, solo trae alertas cuya configuración tiene al usuario
+	// suscrito (ALERTA_SUSCRIPCION) — CU-07: "alertas pendientes asociadas al usuario".
+	IDUsuarioSuscrito *uint32
 }
 
 type AlertaGeneradaRepository interface {
@@ -41,6 +44,12 @@ func (r *alertaGeneradaRepository) FindAll(filtro AlertaGeneradaFiltro) ([]model
 	}
 	if filtro.Reconocida != nil {
 		query = query.Where(map[string]interface{}{"alerta_reconocida": *filtro.Reconocida})
+	}
+	if filtro.IDUsuarioSuscrito != nil {
+		query = query.Where(
+			`"config_alerta_id" IN (SELECT "config_alerta_id" FROM "ALERTA_SUSCRIPCION" WHERE "user_id" = ?)`,
+			*filtro.IDUsuarioSuscrito,
+		)
 	}
 
 	var alertas []models.AlertaGenerada

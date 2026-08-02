@@ -7,6 +7,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"backend/internal/dto"
+	"backend/internal/middleware"
 	"backend/internal/services"
 	"backend/internal/utils"
 )
@@ -40,7 +41,9 @@ func (h *KPIHandler) Create(c *gin.Context) {
 }
 
 func (h *KPIHandler) FindAll(c *gin.Context) {
-	kpis, err := h.kpiService.FindAll()
+	idUsuario := c.MustGet(middleware.ContextUserIDKey).(uint32)
+
+	kpis, err := h.kpiService.FindAll(idUsuario)
 	if err != nil {
 		utils.Error(c, http.StatusInternalServerError, "no se pudieron obtener los KPIs")
 		return
@@ -54,14 +57,18 @@ func (h *KPIHandler) FindByID(c *gin.Context) {
 		utils.Error(c, http.StatusBadRequest, "id inválido")
 		return
 	}
+	idUsuario := c.MustGet(middleware.ContextUserIDKey).(uint32)
 
-	kpi, err := h.kpiService.FindByID(id)
+	kpi, err := h.kpiService.FindByID(id, idUsuario)
 	if err != nil {
-		if errors.Is(err, services.ErrKPINoEncontrado) {
+		switch {
+		case errors.Is(err, services.ErrKPINoEncontrado):
 			utils.Error(c, http.StatusNotFound, err.Error())
-			return
+		case errors.Is(err, services.ErrSinPermisoVisibilidad):
+			utils.Error(c, http.StatusForbidden, err.Error())
+		default:
+			utils.Error(c, http.StatusInternalServerError, "no se pudo obtener el KPI")
 		}
-		utils.Error(c, http.StatusInternalServerError, "no se pudo obtener el KPI")
 		return
 	}
 

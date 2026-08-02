@@ -44,7 +44,7 @@ func Setup(db *gorm.DB, cfg *config.Config) *gin.Engine {
 	areaService := services.NewAreaService(areaRepo)
 	categoriaKPIService := services.NewCategoriaKPIService(categoriaKPIRepo)
 	fuenteDatosService := services.NewFuenteDatosService(fuenteDatosRepo)
-	kpiService := services.NewKPIService(kpiRepo, kpiPermisoRolRepo)
+	kpiService := services.NewKPIService(kpiRepo, kpiPermisoRolRepo, usuarioRolRepo)
 	historialKPIService := services.NewHistorialKPIService(historialKPIRepo, kpiRepo)
 	configAlertaService := services.NewConfiguracionAlertaService(configAlertaRepo)
 	alertaSuscripcionService := services.NewAlertaSuscripcionService(alertaSuscripcionRepo, configAlertaRepo)

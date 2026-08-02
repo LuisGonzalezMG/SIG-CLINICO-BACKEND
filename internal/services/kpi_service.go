@@ -11,15 +11,39 @@ import (
 	"backend/internal/repositories"
 )
 
-var ErrKPINoEncontrado = errors.New("KPI no encontrado")
+var (
+	ErrKPINoEncontrado       = errors.New("KPI no encontrado")
+	ErrSinPermisoVisibilidad = errors.New("no tienes permiso para ver este KPI")
+)
 
 type KPIService struct {
 	kpiRepo        repositories.KPIRepository
 	kpiPermisoRepo repositories.KPIPermisoRolRepository
+	usuarioRolRepo repositories.UsuarioRolRepository
 }
 
-func NewKPIService(kpiRepo repositories.KPIRepository, kpiPermisoRepo repositories.KPIPermisoRolRepository) *KPIService {
-	return &KPIService{kpiRepo: kpiRepo, kpiPermisoRepo: kpiPermisoRepo}
+func NewKPIService(kpiRepo repositories.KPIRepository, kpiPermisoRepo repositories.KPIPermisoRolRepository, usuarioRolRepo repositories.UsuarioRolRepository) *KPIService {
+	return &KPIService{kpiRepo: kpiRepo, kpiPermisoRepo: kpiPermisoRepo, usuarioRolRepo: usuarioRolRepo}
+}
+
+// esAdminYRoles resuelve, para el usuario dado, si tiene el rol Administrador del Sistema
+// (que queda exento del filtro de KPI_PERMISO_ROL.puede_ver) y la lista de ids de sus
+// roles (para consultar qué KPIs tiene visibles si no es Admin).
+func (s *KPIService) esAdminYRoles(idUsuario uint32) (bool, []uint32, error) {
+	roles, err := s.usuarioRolRepo.ListRolesByUsuario(idUsuario)
+	if err != nil {
+		return false, nil, err
+	}
+
+	idsRol := make([]uint32, 0, len(roles))
+	esAdmin := false
+	for _, rol := range roles {
+		idsRol = append(idsRol, rol.IDRol)
+		if rol.NombreRol == models.RolAdministradorSistema {
+			esAdmin = true
+		}
+	}
+	return esAdmin, idsRol, nil
 }
 
 func (s *KPIService) Create(req dto.CrearKPIRequest) (*dto.KPIResponse, error) {
@@ -46,10 +70,37 @@ func (s *KPIService) Create(req dto.CrearKPIRequest) (*dto.KPIResponse, error) {
 	return toKPIResponse(kpi), nil
 }
 
-func (s *KPIService) FindAll() ([]dto.KPIResponse, error) {
+// FindAll lista los KPIs visibles para idUsuario (CU-03): Administrador del Sistema ve
+// todos; cualquier otro rol solo ve los KPIs donde KPI_PERMISO_ROL.puede_ver=true para
+// alguno de sus roles.
+func (s *KPIService) FindAll(idUsuario uint32) ([]dto.KPIResponse, error) {
 	kpis, err := s.kpiRepo.FindAll()
 	if err != nil {
 		return nil, err
+	}
+
+	esAdmin, idsRol, err := s.esAdminYRoles(idUsuario)
+	if err != nil {
+		return nil, err
+	}
+
+	if !esAdmin {
+		idsVisibles, err := s.kpiPermisoRepo.ListKPIIDsVisibles(idsRol)
+		if err != nil {
+			return nil, err
+		}
+		visibles := make(map[uint32]bool, len(idsVisibles))
+		for _, id := range idsVisibles {
+			visibles[id] = true
+		}
+
+		kpisFiltrados := kpis[:0]
+		for _, kpi := range kpis {
+			if visibles[kpi.IDKPI] {
+				kpisFiltrados = append(kpisFiltrados, kpi)
+			}
+		}
+		kpis = kpisFiltrados
 	}
 
 	respuestas := make([]dto.KPIResponse, 0, len(kpis))
@@ -59,7 +110,8 @@ func (s *KPIService) FindAll() ([]dto.KPIResponse, error) {
 	return respuestas, nil
 }
 
-func (s *KPIService) FindByID(id uint32) (*dto.KPIResponse, error) {
+// FindByID obtiene un KPI si idUsuario tiene permiso de verlo (mismo criterio que FindAll).
+func (s *KPIService) FindByID(id uint32, idUsuario uint32) (*dto.KPIResponse, error) {
 	kpi, err := s.kpiRepo.FindByID(id)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -67,6 +119,28 @@ func (s *KPIService) FindByID(id uint32) (*dto.KPIResponse, error) {
 		}
 		return nil, err
 	}
+
+	esAdmin, idsRol, err := s.esAdminYRoles(idUsuario)
+	if err != nil {
+		return nil, err
+	}
+	if !esAdmin {
+		idsVisibles, err := s.kpiPermisoRepo.ListKPIIDsVisibles(idsRol)
+		if err != nil {
+			return nil, err
+		}
+		visible := false
+		for _, visibleID := range idsVisibles {
+			if visibleID == kpi.IDKPI {
+				visible = true
+				break
+			}
+		}
+		if !visible {
+			return nil, ErrSinPermisoVisibilidad
+		}
+	}
+
 	return toKPIResponse(kpi), nil
 }
 
