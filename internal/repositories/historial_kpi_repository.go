@@ -55,7 +55,13 @@ func (r *historialKPIRepository) FindAll(filtro HistorialKPIFiltro) ([]models.Hi
 		query = query.Where(`"historial_fecha_ref" >= ?`, *filtro.Desde)
 	}
 	if filtro.Hasta != nil {
-		query = query.Where(`"historial_fecha_ref" <= ?`, *filtro.Hasta)
+		// Bug confirmado del driver: bindear un time.Time UTC exacto a medianoche contra
+		// "<=" recorta el propio día límite (ver README, sección de convenciones) — la
+		// hora efectiva que llega a Oracle queda desplazada hacia atrás según la zona
+		// horaria del proceso. Fix robusto: sumar un día al límite y comparar con "<"
+		// (exclusivo del día siguiente), así no depende de cuánto se desplace la hora.
+		hastaExclusiva := filtro.Hasta.AddDate(0, 0, 1)
+		query = query.Where(`"historial_fecha_ref" < ?`, hastaExclusiva)
 	}
 
 	var registros []models.HistorialKPI

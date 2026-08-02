@@ -16,6 +16,9 @@ type KPIPermisoRolRepository interface {
 	// ListKPIIDsVisibles devuelve los id_kpi que tienen puede_ver=true para al menos uno
 	// de los roles dados (CU-03: visibilidad de KPI por rol).
 	ListKPIIDsVisibles(idsRol []uint32) ([]uint32, error)
+	// ListKPIIDsExportables devuelve los id_kpi que tienen puede_exportar=true para al
+	// menos uno de los roles dados (CU-11: exportación de datos por rol).
+	ListKPIIDsExportables(idsRol []uint32) ([]uint32, error)
 }
 
 type kpiPermisoRolRepository struct {
@@ -65,6 +68,19 @@ func (r *kpiPermisoRolRepository) ListKPIIDsVisibles(idsRol []uint32) ([]uint32,
 	err := r.db.Model(&models.KPIPermisoRol{}).
 		Distinct(`"kpi_id"`).
 		Where(map[string]interface{}{"puede_ver": true}).
+		Where(`"rol_id" IN ?`, idsRol).
+		Pluck(`"kpi_id"`, &ids).Error
+	if err != nil {
+		return nil, err
+	}
+	return ids, nil
+}
+
+func (r *kpiPermisoRolRepository) ListKPIIDsExportables(idsRol []uint32) ([]uint32, error) {
+	var ids []uint32
+	err := r.db.Model(&models.KPIPermisoRol{}).
+		Distinct(`"kpi_id"`).
+		Where(map[string]interface{}{"puede_exportar": true}).
 		Where(`"rol_id" IN ?`, idsRol).
 		Pluck(`"kpi_id"`, &ids).Error
 	if err != nil {

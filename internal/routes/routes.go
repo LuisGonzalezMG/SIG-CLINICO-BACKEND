@@ -37,6 +37,8 @@ func Setup(db *gorm.DB, cfg *config.Config) *gin.Engine {
 	alertaGeneradaRepo := repositories.NewAlertaGeneradaRepository(db)
 	plantillaReporteRepo := repositories.NewPlantillaReporteRepository(db)
 	reporteGeneradoRepo := repositories.NewReporteGeneradoRepository(db)
+	metaPeriodicaRepo := repositories.NewMetaPeriodicaRepository(db)
+	preferenciaDashboardRepo := repositories.NewPreferenciaDashboardRepository(db)
 
 	rolService := services.NewRolService(rolRepo)
 	usuarioService := services.NewUsuarioService(usuarioRepo, usuarioRolRepo)
@@ -50,7 +52,12 @@ func Setup(db *gorm.DB, cfg *config.Config) *gin.Engine {
 	alertaSuscripcionService := services.NewAlertaSuscripcionService(alertaSuscripcionRepo, configAlertaRepo)
 	alertaGeneradaService := services.NewAlertaGeneradaService(alertaGeneradaRepo, configAlertaRepo, historialKPIRepo)
 	plantillaReporteService := services.NewPlantillaReporteService(plantillaReporteRepo)
-	reporteGeneradoService := services.NewReporteGeneradoService(reporteGeneradoRepo, plantillaReporteRepo)
+	reporteGeneradoService := services.NewReporteGeneradoService(reporteGeneradoRepo, plantillaReporteRepo, kpiService, historialKPIRepo, configAlertaRepo, alertaGeneradaRepo)
+	metaPeriodicaService := services.NewMetaPeriodicaService(metaPeriodicaRepo)
+	kpiFichaService := services.NewKPIFichaService(kpiService, metaPeriodicaRepo, historialKPIRepo, areaRepo, usuarioRepo)
+	preferenciaDashboardService := services.NewPreferenciaDashboardService(preferenciaDashboardRepo)
+	dashboardService := services.NewDashboardService(kpiService, areaRepo, categoriaKPIRepo, historialKPIRepo, metaPeriodicaRepo, configAlertaRepo, alertaGeneradaRepo)
+	exportacionService := services.NewExportacionService(kpiService, kpiRepo, historialKPIRepo)
 
 	rolHandler := handlers.NewRolHandler(rolService)
 	usuarioHandler := handlers.NewUsuarioHandler(usuarioService)
@@ -65,6 +72,11 @@ func Setup(db *gorm.DB, cfg *config.Config) *gin.Engine {
 	alertaGeneradaHandler := handlers.NewAlertaGeneradaHandler(alertaGeneradaService)
 	plantillaReporteHandler := handlers.NewPlantillaReporteHandler(plantillaReporteService)
 	reporteGeneradoHandler := handlers.NewReporteGeneradoHandler(reporteGeneradoService)
+	metaPeriodicaHandler := handlers.NewMetaPeriodicaHandler(metaPeriodicaService)
+	kpiFichaHandler := handlers.NewKPIFichaHandler(kpiFichaService)
+	preferenciaDashboardHandler := handlers.NewPreferenciaDashboardHandler(preferenciaDashboardService)
+	dashboardHandler := handlers.NewDashboardHandler(dashboardService)
+	exportacionHandler := handlers.NewExportacionHandler(exportacionService)
 
 	api := router.Group("/api/v1")
 
@@ -92,6 +104,14 @@ func Setup(db *gorm.DB, cfg *config.Config) *gin.Engine {
 		protected.GET("/kpis", kpiHandler.FindAll)
 		protected.GET("/kpis/:id", kpiHandler.FindByID)
 		protected.GET("/kpis/:id/permisos", kpiHandler.ListarPermisos)
+		protected.GET("/kpis/:id/ficha", kpiFichaHandler.Obtener)
+		protected.GET("/kpis/:id/exportar-historial", exportacionHandler.ExportarHistorialKPI)
+		protected.GET("/metas-periodicas", metaPeriodicaHandler.FindAll)
+		protected.GET("/metas-periodicas/:id", metaPeriodicaHandler.FindByID)
+
+		protected.GET("/dashboard", dashboardHandler.Consolidado)
+		protected.GET("/usuarios/me/preferencias-dashboard", preferenciaDashboardHandler.Obtener)
+		protected.PUT("/usuarios/me/preferencias-dashboard", preferenciaDashboardHandler.Guardar)
 		protected.GET("/historial-kpi", historialKPIHandler.FindAll)
 		protected.GET("/historial-kpi/:id", historialKPIHandler.FindByID)
 
@@ -143,6 +163,10 @@ func Setup(db *gorm.DB, cfg *config.Config) *gin.Engine {
 			admin.DELETE("/kpis/:id", kpiHandler.Delete)
 			admin.PUT("/kpis/:id/permisos/:idRol", kpiHandler.AsignarPermisoRol)
 			admin.DELETE("/kpis/:id/permisos/:idRol", kpiHandler.RevocarPermisoRol)
+
+			admin.POST("/metas-periodicas", metaPeriodicaHandler.Create)
+			admin.PUT("/metas-periodicas/:id", metaPeriodicaHandler.Update)
+			admin.DELETE("/metas-periodicas/:id", metaPeriodicaHandler.Delete)
 
 			admin.POST("/historial-kpi", historialKPIHandler.Create)
 			admin.DELETE("/historial-kpi/:id", historialKPIHandler.Delete)

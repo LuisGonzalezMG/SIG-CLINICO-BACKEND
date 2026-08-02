@@ -38,6 +38,9 @@ func main() {
 		// Módulo 5: Reportes Ejecutivos
 		&models.PlantillaReporte{},
 		&models.ReporteGenerado{},
+
+		// Fase C: Dashboard (CU-01/CU-02) — entidad nueva, fuera del modelo E-R original
+		&models.PreferenciaDashboard{},
 	)
 	if err != nil {
 		log.Fatalf("error al ejecutar la migración: %v", err)

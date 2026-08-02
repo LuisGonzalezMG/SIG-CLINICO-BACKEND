@@ -14,6 +14,7 @@ import (
 var (
 	ErrKPINoEncontrado       = errors.New("KPI no encontrado")
 	ErrSinPermisoVisibilidad = errors.New("no tienes permiso para ver este KPI")
+	ErrSinPermisoExportacion = errors.New("no tienes permiso para exportar este KPI")
 )
 
 type KPIService struct {
@@ -44,6 +45,31 @@ func (s *KPIService) esAdminYRoles(idUsuario uint32) (bool, []uint32, error) {
 		}
 	}
 	return esAdmin, idsRol, nil
+}
+
+// PuedeExportar decide si idUsuario puede exportar idKPI (CU-11), con el mismo criterio
+// deny-by-default que la visibilidad: Administrador del Sistema exento, cualquier otro rol
+// necesita KPI_PERMISO_ROL.puede_exportar=true explícito. No valida que el KPI exista —
+// eso lo resuelve el caller (ExportacionService) antes de llamar acá.
+func (s *KPIService) PuedeExportar(idKPI, idUsuario uint32) (bool, error) {
+	esAdmin, idsRol, err := s.esAdminYRoles(idUsuario)
+	if err != nil {
+		return false, err
+	}
+	if esAdmin {
+		return true, nil
+	}
+
+	idsExportables, err := s.kpiPermisoRepo.ListKPIIDsExportables(idsRol)
+	if err != nil {
+		return false, err
+	}
+	for _, id := range idsExportables {
+		if id == idKPI {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 func (s *KPIService) Create(req dto.CrearKPIRequest) (*dto.KPIResponse, error) {

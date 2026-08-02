@@ -39,6 +39,7 @@ var foreignKeys = []foreignKey{
 	{"FK_PLANTREP_ROL", "PLANTILLA_REPORTE", "rol_id", "ROL", "rol_id"},
 	{"FK_REPGEN_PLANTILLA", "REPORTE_GENERADO", "plant_id", "PLANTILLA_REPORTE", "plant_id"},
 	{"FK_REPGEN_USUARIO", "REPORTE_GENERADO", "user_id", "USUARIO", "user_id"},
+	{"FK_PREFDASH_USUARIO", "PREFERENCIA_DASHBOARD", "user_id", "USUARIO", "user_id"},
 }
 
 // ApplyForeignKeys crea las FKs del modelo E-R si todavía no existen (idempotente).
